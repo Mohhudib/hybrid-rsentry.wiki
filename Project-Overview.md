@@ -49,5 +49,5 @@ This project was built as a **cybersecurity capstone** running on Kali Linux. Th
 | Agent | Python 3.13, watchdog, psutil, networkx, numpy, scipy |
 | Backend | FastAPI, SQLAlchemy async, PostgreSQL, Redis, Celery |
 | AI | Cerebras / NVIDIA / Groq (OpenAI-compatible, multi-provider fallback) |
-| Frontend | React 18, Vite 5, Tailwind CSS, Recharts, jsPDF |
+| Frontend | React 19, Vite 5, Tailwind CSS, Recharts, jsPDF |
 | Infrastructure | Docker Compose (PostgreSQL + Redis) |
