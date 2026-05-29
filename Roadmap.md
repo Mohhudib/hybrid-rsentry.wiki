@@ -2,9 +2,6 @@
 
 ## Open / In Progress
 
-### Frontend CRA → Vite Migration
-The main dashboard still uses `react-scripts` (Create React App), which has 26 unresolvable npm security alerts in its build toolchain. Migrating to Vite would fix all of them. The landing page already uses Vite as a reference. Requires a careful, standalone PR — a previous attempt (PR #29) was rejected for conflicting with already-merged work.
-
 ### Integration Tests
 `tests/integration/` exists but is empty. The unit test suite covers isolated behavior well (71 tests, 89% coverage). End-to-end tests that spin up the full stack (agent → backend → Celery → WebSocket → alert) are still needed.
 
@@ -61,3 +58,4 @@ Currently using `create_all` on startup. Proper Alembic migrations for schema ve
 - ✅ 3D cinematic landing page deployed at https://mohhudib.github.io/hybrid-rsentry/
 - ✅ `start.sh` one-command startup + `test_event.sh` pipeline test
 - ✅ Full documentation (README, Wiki, CHANGELOG, CONTRIBUTING, CLAUDE.md)
+- ✅ Frontend migrated from CRA (`react-scripts`) to Vite — fixes 26 npm security alerts
