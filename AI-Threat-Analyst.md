@@ -4,20 +4,40 @@ Hybrid R-Sentry integrates an AI threat analyst that automatically classifies ev
 
 ---
 
+## Multi-Provider Fallback Chain
+
+The AI analyst supports three providers with automatic fallback:
+
+```
+1. Cerebras  (AI_API_KEY_CEREBRAS)   — fastest (~200ms), optional
+      │ fails or not configured
+      ▼
+2. NVIDIA / Groq  (NVIDIA_API_KEY)   — primary fallback
+      │ fails
+      ▼
+3. NVIDIA / Groq  (NVIDIA_API_KEY_ALERTS) — secondary fallback
+```
+
+Groq keys are auto-detected by the `gsk_` prefix. NVIDIA keys start with `nvapi-`. Cerebras is skipped silently if `AI_API_KEY_CEREBRAS` is not set — the system works without it.
+
+---
+
 ## How It Works
 
-1. Agent sends an event to the backend
+1. Agent sends a detection event to the backend
 2. Backend dispatches `analyze_event_ai` Celery task
-3. Task calls the LLM API with structured event context
-4. LLM returns a JSON classification
-5. Result is published to the `rsentry:ai` Redis channel
-6. Dashboard receives the result via WebSocket and displays it
+3. Task immediately publishes a **PENDING** state to the `rsentry:ai` Redis channel — the dashboard shows a spinner right away
+4. Task calls the AI provider with structured event context
+5. LLM returns a JSON classification
+6. Result is published to the `rsentry:ai` Redis channel as `ai_analysis_update`
+7. Dashboard receives the update via WebSocket and replaces the spinner with the result
+8. Result is cached in Redis for **24 hours** for forensic export
 
 ---
 
 ## Two Independent API Keys
 
-The system uses two separate API keys to prevent rate limiting from blocking both analysis types simultaneously:
+The system uses two separate keys to prevent rate limiting from blocking both analysis types simultaneously:
 
 | Key | Used For |
 |---|---|
@@ -70,7 +90,7 @@ Health check output includes:
 
 ## Rate Limiting
 
-The system uses a Lua-based atomic rate limiter in Redis to enforce a minimum delay between API calls. This prevents hitting the API rate limit while allowing parallel analysis from multiple Celery workers.
+The system uses a Lua-based atomic rate limiter in Redis to enforce a minimum delay between API calls per provider. This prevents hitting the rate limit while allowing multiple Celery workers to run in parallel.
 
 ---
 
@@ -82,8 +102,8 @@ AI analyses persist for **4 minutes** after navigating away from the AI Analyst 
 
 ## Error Handling
 
-If the API call fails (rate limit, network error, invalid key):
+If all providers fail (rate limit, network error, invalid key):
 - An error card is displayed on the AI Analyst page
 - The pending spinner is replaced with a visible error message
 - The alert is **not** auto-acknowledged
-- Celery logs the failure with the error reason
+- Celery logs the failure with the provider name and error reason

@@ -8,18 +8,16 @@ This page documents all significant problems encountered during development and 
 
 ### PEP 668 — externally-managed-environment
 **Problem:** `pip install -r requirements.txt` blocked by Kali's system Python protection.
-**Fix:** Always use a virtual environment:
+**Fix:** Always use a virtual environment. `setup.sh` handles this automatically:
 ```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+bash setup.sh
 ```
 
 ---
 
 ### scipy Compile Error — OpenBLAS not found
 **Problem:** scipy 1.13.1 has no pre-built wheel for Python 3.13 on Kali. Compilation fails because `libopenblas-dev` and `libatlas-base-dev` don't exist on this Kali version.
-**Fix:** Use system apt packages and copy them into the venv:
+**Fix:** `setup.sh` installs `python3-scipy`, `python3-numpy`, `python3-pandas` via apt and then installs from pip using `--only-binary :all:`. Emergency manual fix if needed:
 ```bash
 sudo apt install -y python3-scipy python3-numpy python3-pandas
 cp -r /usr/lib/python3/dist-packages/scipy venv/lib/python3.13/site-packages/
@@ -31,13 +29,13 @@ cp -r /usr/lib/python3/dist-packages/pandas venv/lib/python3.13/site-packages/
 
 ### asyncpg Version Incompatibility
 **Problem:** `asyncpg==0.29.0` is not available for Python 3.13.
-**Fix:** Use `asyncpg==0.31.0` in requirements.txt.
+**Fix:** Use `asyncpg==0.31.0` in requirements.txt. Already fixed.
 
 ---
 
 ### asyncpg ModuleNotFoundError in venv
 **Problem:** venv was created with `--system-site-packages`, causing it to use system SQLAlchemy which couldn't see venv's asyncpg.
-**Fix:** Recreate venv without `--system-site-packages`. Always use `venv/bin/uvicorn` explicitly instead of system uvicorn.
+**Fix:** Recreate venv without `--system-site-packages`. Use `venv/bin/uvicorn` explicitly instead of system uvicorn.
 
 ---
 
@@ -87,11 +85,13 @@ sudo -E ~/hybrid-rsentry/venv/bin/python -m agent.monitor
 
 ### Canary Files Corrupting Git Refs
 **Problem:** When `WATCH_PATH` pointed inside the project directory, canary files named `AAA_*` ended up inside `.git/refs/heads/`, breaking git.
-**Fix:** Always set `WATCH_PATH` outside the project directory:
-```
-WATCH_PATH=/home/mohammad/Documents
-```
-Emergency fix if this happens:
+
+**Three-layer prevention now in place (no longer occurs on new installs):**
+1. `AAA_*.txt` and `**/AAA_*.txt` excluded in `.gitignore`
+2. `_validate_watch_path()` in `monitor.py` — agent exits at startup with a clear error if `WATCH_PATH` is inside a git repo
+3. `_is_safe_target()` in `adaptive.py` — Markov repositioner refuses to move canaries into `.git/`, `/proc/`, `/sys/`, `/dev/`, `/run/`
+
+**Emergency fix if corruption has already occurred:**
 ```bash
 find ~/hybrid-rsentry/.git/refs -name "AAA_*" -delete
 git pull origin main
@@ -137,10 +137,22 @@ git pull origin main
 
 ### NVIDIA API 429 Rate Limit
 **Problem:** Multiple Celery workers calling NVIDIA API simultaneously triggers rate limiting.
-**Fix:** Lua-based atomic Redis rate limiter in `ai_analyst.py` enforces minimum delay between calls. Two separate API keys (events vs alerts) prevent them from blocking each other.
+**Fix:** Lua-based atomic Redis rate limiter in `ai_analyst.py` enforces minimum delay between calls per provider. Two separate API keys (events vs alerts) prevent them from blocking each other. Cerebras (`AI_API_KEY_CEREBRAS`) can be added as the primary provider with higher rate limits.
+
+---
+
+### AI Analyst Page Shows "Waiting for events" Forever
+**Problem:** `tasks.py` was publishing final AI results as `ai_analysis_update` but `App.jsx` only handled `ai_analysis`. Analysis cards never appeared.
+**Fix:** `App.jsx` now handles both `ai_analysis` and `ai_analysis_update` message types.
 
 ---
 
 ### Risk Score Stuck at 100 After Acknowledging Alerts
 **Problem:** Acknowledging alerts via bulk SQL or ACK button did not trigger `update_host_risk`, so risk score stayed at 100.
 **Fix:** `acknowledge_alert` endpoint now calls `update_host_risk.delay(host_id)` after each acknowledgment.
+
+---
+
+### auto-acknowledge Pointing to Wrong ID
+**Problem:** `analyze_alert` endpoint was passing `event_id` instead of `alert_id` to the `analyze_alert_ai` Celery task. Auto-acknowledge after AI analysis never fired.
+**Fix:** Endpoint now passes the correct `alert_id`. The `event_id` is embedded in `event_data` so the AI Analyst page can still match and render the correct card.

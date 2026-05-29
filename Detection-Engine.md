@@ -1,20 +1,22 @@
 # Detection Engine
 
-Hybrid R-Sentry uses **four detection layers** that work together to produce a high-confidence threat score. Each layer catches a different aspect of ransomware behavior.
+Hybrid R-Sentry uses **five detection layers** that work together to produce a high-confidence threat score. Each layer catches a different aspect of ransomware behavior.
 
 ---
 
 ## Layer 1 — Canary Files
 
-**What it does:** Places strategically named bait files (`AAA_*.txt`) across the monitored directory. Any process that reads, modifies, moves, or deletes a canary file triggers an immediate **CRITICAL** alert.
+**What it does:** Places strategically named bait files (`AAA_*.txt`) across the monitored directory. Any process that reads, modifies, moves, or **deletes** a canary file triggers an immediate **CRITICAL** alert.
 
 **Why it works:** Ransomware encrypts files indiscriminately — it will inevitably touch the canary files. Legitimate processes have no reason to touch files named `AAA_`.
 
 **Key details:**
 - 15 canary files placed by default (configurable via `CANARY_COUNT`)
 - Placement strategy: BFS across directory tree for maximum coverage
-- Any canary event → CRITICAL severity → auto-containment fires immediately
-- Canary deletion and canary movement are both detected
+- Any canary touch, move, or deletion → CRITICAL → auto-containment fires immediately
+- `AAA_*.txt` is excluded from `.gitignore` so they can never be accidentally committed
+- Markov repositioner is blocked from placing canaries into `.git/`, `/proc/`, `/sys/`, `/dev/`, `/run/`
+- Agent validates `WATCH_PATH` at startup and exits if it's inside a git repo
 
 ---
 
@@ -29,6 +31,8 @@ Hybrid R-Sentry uses **four detection layers** that work together to produce a h
 - Absolute threshold: `7.2 bits` current entropy → HIGH alert
 - Rolling window: last 30 samples per file
 - Spike window: delta must occur within 10 seconds
+- Memory cap: 5 000 files with LRU eviction — prevents OOM on large watch paths
+- Partial reads: only the first 65 KB of each file is sampled
 
 **Severity mapping:**
 | Condition | Severity |
@@ -53,13 +57,37 @@ Hybrid R-Sentry uses **four detection layers** that work together to produce a h
 | Unreadable executable | +10 | Cannot read the process binary |
 | No controlling TTY | +5 | Background/hidden process |
 | Rapid spawn | +5 | Process age < 2 seconds |
+| Process exited rapidly | +40 | Process exits before scoring completes (baseline score) |
 | Benign parent | -15 | Parent is `systemd`, `bash`, `python3`, etc. |
+
+**dpkg hash verification:** The process binary SHA-256 is verified against a database of 416 K dpkg hashes. Verdict is one of:
+- `MATCH` — binary matches a known legitimate package
+- `MISMATCH` — binary is present but hash differs (tampered)
+- `UNKNOWN` — binary not in dpkg database (unpackaged or custom binary)
+
+A 512-entry LRU cache avoids repeated SHA-256 computation on the same binary.
 
 Score range: **0–100**. A score >= 40 triggers an alert.
 
 ---
 
-## Layer 4 — Markov Chain Adaptive Repositioning
+## Layer 4 — Ransomware Extension Detection
+
+**What it does:** Watches for file rename events where the destination extension matches known ransomware patterns. Also detects newly created files with ransomware extensions.
+
+**Trigger conditions:**
+
+| Condition | Severity |
+|---|---|
+| Document file renamed to `.enc`, `.locked`, `.wcry`, `.crypted`, `.crypt`, `.encrypted` etc. | CRITICAL |
+| Non-document file renamed to a ransomware extension | HIGH |
+| New file created with a ransomware extension | HIGH |
+
+**Why it works:** Ransomware often renames files in-place after encrypting them, appending its signature extension. This layer catches that behavior even before entropy thresholds are reached.
+
+---
+
+## Layer 5 — Markov Chain Adaptive Repositioning
 
 **What it does:** Tracks which directories are accessed most frequently and automatically moves canary files to predicted high-risk locations.
 
@@ -70,6 +98,7 @@ Score range: **0–100**. A score >= 40 triggers an alert.
 - Minimum 10 observations required before repositioning
 - Repositioning is logged as `MARKOV_REPOSITION` event (not treated as a threat)
 - Runs every 300 seconds by default
+- `_is_safe_target()` blocks all system paths — never repositions into `.git/`, `/proc/`, `/sys/`, `/dev/`, `/run/`
 
 ---
 
@@ -95,7 +124,8 @@ combined_score = lineage_score × 0.6 + (entropy_delta / 8.0 × 100) × 0.4
 The system includes an exception whitelist (`agent/exceptions.py`) that suppresses alerts for known-safe activity:
 
 - **Whitelisted processes:** `apt`, `git`, `pip`, `docker`, `firefox`, `gpg`, `celery`, `uvicorn`, etc.
-- **Whitelisted paths:** `~/.cache/`, `/tmp/`, `/var/cache/apt/`, browser profile directories
+- **Whitelisted paths:** `~/.cache/`, `/var/cache/apt/`, browser profile directories
 - **Whitelisted extensions:** `.zip`, `.gpg`, `.pdf`, `.jpg`, `.mp4`, `.pyc`, `.deb`, and more
+- **Smart /tmp filter:** files in `/tmp/` with document extensions (`.docx`, `.pdf`, etc.) bypass the whitelist — prevents ransomware staging in `/tmp/` being silently ignored
 
 Canary hits are **never whitelisted** — they always trigger regardless of process or path.

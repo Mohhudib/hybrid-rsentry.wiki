@@ -1,6 +1,6 @@
 # Auto-Containment
 
-When a CRITICAL threat is detected (canary hit or combined score >= 70), Hybrid R-Sentry automatically executes a multi-stage containment sequence without requiring any human intervention.
+When a CRITICAL threat is detected (canary hit, ransomware extension rename, or combined score >= 70), Hybrid R-Sentry automatically executes a **tree-aware** multi-stage containment sequence across the entire malicious process tree without requiring any human intervention.
 
 ---
 
@@ -10,25 +10,31 @@ When a CRITICAL threat is detected (canary hit or combined score >= 70), Hybrid 
 CRITICAL event detected
          │
          ▼
-Stage 1: SIGSTOP
-  └── Freeze the malicious process immediately
-  └── Process is suspended but still in memory
+Enumerate full process tree
+  └── Two-sweep enumeration catches race conditions
+  └── All children and grandchildren included
+         │
+         ▼
+Stage 1: SIGSTOP (entire tree)
+  └── Freeze root process + all child processes
+  └── All processes suspended in memory — no cleanup code runs
          │
          ▼
 Stage 2: Evidence Capture
-  └── Read /proc/{pid}/ for process metadata
+  └── Read /proc/{pid}/ for each process in tree
   └── Capture open file descriptors
   └── Capture network connections
-  └── Save to evidence directory
+  └── Up to 48 files collected per process tree
          │
          ▼
 Stage 3: iptables DROP
-  └── Block all outbound traffic from this process
+  └── Block all outbound traffic from the process owner UID
   └── Prevents data exfiltration or C2 communication
+  └── Rule: -m owner --uid-owner {uid} -j DROP
          │
          ▼
-Stage 4: SIGKILL
-  └── Terminate the process permanently
+Stage 4: SIGKILL (entire tree)
+  └── Terminate all processes in tree permanently
   └── No cleanup code runs
          │
          ▼
@@ -40,9 +46,19 @@ Stage 5: Report
 
 ---
 
+## Tree-Aware Containment
+
+The containment pipeline targets the **entire process tree**, not just the root PID. This prevents the common attack technique where ransomware spawns child processes to continue encryption after the parent is killed.
+
+**Two-sweep enumeration:** The process tree is enumerated twice before issuing any signals. The second sweep catches processes spawned between the first scan and the SIGSTOP. This closes the race condition window where a fast-spawning process could escape containment.
+
+**Scope:** Up to 48 files of forensic evidence are collected across all processes in the tree.
+
+---
+
 ## Evidence Collection
 
-During Stage 2, the following forensic data is captured and stored in the database:
+During Stage 2, the following forensic data is captured for each process in the tree and stored in the database:
 
 | Data | Source |
 |---|---|
@@ -53,7 +69,7 @@ During Stage 2, the following forensic data is captured and stored in the databa
 | Process start time | `psutil.Process.create_time()` |
 | Parent process chain | psutil ancestry walk |
 
-Evidence can be exported as JSON from the Alerts page using the **Forensic Export** button.
+Evidence can be exported from the **Reports** page as a PDF or from the Alerts page using the **Forensic Export** button.
 
 ---
 
@@ -72,7 +88,7 @@ For safe testing, set `DRY_RUN=true` in `.env`. In dry run mode:
 - SIGSTOP and SIGKILL are **not** sent
 - iptables rules are **not** applied
 - Evidence is still captured and logged
-- All events and alerts are still created
+- All events and alerts are still created normally
 
 ---
 

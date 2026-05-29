@@ -1,6 +1,10 @@
 # Configuration
 
-All configuration is done via the `.env` file in the project root.
+All configuration is done via the `.env` file in the project root. Copy `.env.example` to get started:
+
+```bash
+cp .env.example .env
+```
 
 ---
 
@@ -8,13 +12,15 @@ All configuration is done via the `.env` file in the project root.
 
 | Variable | Example | Description |
 |---|---|---|
-| `DATABASE_URL` | `postgresql+asyncpg://rsentry:rsentry_pass@localhost:5432/rsentry_db` | PostgreSQL async connection string |
+| `POSTGRES_PASSWORD` | `strong-password-here` | PostgreSQL password — must match `DATABASE_URL` |
+| `DATABASE_URL` | `postgresql+asyncpg://rsentry:strong-password-here@localhost:5432/rsentry_db` | PostgreSQL async connection string |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis connection string |
-| `AI_API_KEY` | `nvapi-...` | API key for live event AI analysis |
-| `AI_API_KEY_ALERTS` | `nvapi-...` | API key for on-demand alert analysis |
+| `SECRET_KEY` | `32-char-random-string` | Secret key for the FastAPI app |
 | `HOST_ID` | `ATOMIC` | Identifier for this monitored endpoint |
-| `BACKEND_URL` | `http://localhost:8000` | Backend URL (used by the agent) |
-| `WATCH_PATH` | `/home/mohammad/Documents` | Directory to monitor for threats |
+| `BACKEND_URL` | `http://localhost:8000` | Backend URL used by the agent to post events |
+| `WATCH_PATH` | `/home/mohammad/Documents` | Directory to monitor — **must be outside the project folder** |
+| `NVIDIA_API_KEY` | `nvapi-...` | API key for live event AI analysis (also readable as `AI_API_KEY`) |
+| `NVIDIA_API_KEY_ALERTS` | `nvapi-...` | API key for on-demand alert analysis (also readable as `AI_API_KEY_ALERTS`) |
 
 ---
 
@@ -22,53 +28,71 @@ All configuration is done via the `.env` file in the project root.
 
 | Variable | Default | Description |
 |---|---|---|
-| `CANARY_COUNT` | `15` | Number of canary files to place |
-| `CANARY_STRATEGY` | `bfs` | Canary placement strategy (`bfs` or `dfs`) |
-| `HEARTBEAT_INTERVAL` | `30` | Seconds between agent heartbeats |
-| `REPOSITION_INTERVAL` | `300` | Seconds between Markov repositioning checks |
-| `DRY_RUN` | `false` | If `true`, disables SIGKILL and iptables |
-| `SECRET_KEY` | — | Secret key for the FastAPI app |
-| `ALLOWED_ORIGINS` | `http://localhost:3000` | CORS allowed origins |
+| `CANARY_COUNT` | `15` | Number of canary files to place across the watch path |
+| `SECRET_KEY` | — | Secret key for the FastAPI app (required in production) |
+| `AI_API_KEY_CEREBRAS` | _(unset)_ | Cerebras API key — if set, Cerebras becomes the **primary** AI provider (fastest); NVIDIA/Groq keys are used as fallback |
+
+---
+
+## AI Provider Notes
+
+### Multi-Provider Fallback Chain
+The AI analyst tries providers in this order:
+1. **Cerebras** — if `AI_API_KEY_CEREBRAS` is set (fastest, ~200ms)
+2. **NVIDIA / Groq (key 1)** — `NVIDIA_API_KEY`
+3. **NVIDIA / Groq (key 2)** — `NVIDIA_API_KEY_ALERTS`
+
+Groq keys are auto-detected by the `gsk_` prefix. NVIDIA keys start with `nvapi-`.
+
+### Two API Keys
+Using two separate keys for live event analysis and on-demand alert analysis prevents one from rate-limiting the other. If you only have one key, set both variables to the same value:
+
+```
+NVIDIA_API_KEY=your-key-here
+NVIDIA_API_KEY_ALERTS=your-key-here
+```
 
 ---
 
 ## Important Notes
 
 ### WATCH_PATH
-**Must be set outside the project directory.** If `WATCH_PATH` points inside `~/hybrid-rsentry/`, canary files will be placed inside the git repository and can corrupt `.git/refs/`.
+**Must be set outside the project directory.** If `WATCH_PATH` points inside `~/hybrid-rsentry/`, canary files will be placed inside the git repository and corrupt `.git/refs/`.
 
-✅ Correct: `WATCH_PATH=/home/mohammad/Documents`
+✅ Correct: `WATCH_PATH=/home/mohammad/Documents`  
 ❌ Wrong: `WATCH_PATH=/home/mohammad/hybrid-rsentry`
 
+The agent will detect this mistake at startup and exit immediately with a clear error message.
+
 ### Running the Agent with sudo
-The agent requires `sudo` for iptables and SIGKILL. To pass environment variables through sudo, always use `sudo -E` and source `.env` first:
+The agent requires `sudo` for iptables rules and SIGKILL. Always use `sudo -E` and source `.env` first so env vars survive the privilege boundary:
 
 ```bash
 set -a && source .env && set +a
 sudo -E venv/bin/python -m agent.monitor
 ```
 
-### Two AI API Keys
-Using two separate keys for event analysis and alert analysis prevents one from rate-limiting the other. If you only have one key, set both variables to the same value:
-
-```
-AI_API_KEY=your-key-here
-AI_API_KEY_ALERTS=your-key-here
-```
-
 ---
 
-## .env Example
+## Full .env Example
 
 ```env
-DATABASE_URL=postgresql+asyncpg://rsentry:rsentry_pass@localhost:5432/rsentry_db
+# Database
+POSTGRES_PASSWORD=change-me-choose-a-strong-password
+DATABASE_URL=postgresql+asyncpg://rsentry:change-me-choose-a-strong-password@localhost:5432/rsentry_db
 REDIS_URL=redis://localhost:6379/0
-AI_API_KEY=your-api-key-here
-AI_API_KEY_ALERTS=your-api-key-here
 SECRET_KEY=change-me-in-production-use-32-chars
+
+# Agent
 HOST_ID=ATOMIC
 BACKEND_URL=http://localhost:8000
 WATCH_PATH=/home/mohammad/Documents
 CANARY_COUNT=15
-DRY_RUN=false
+
+# AI — primary + fallback keys
+NVIDIA_API_KEY=your-nvidia-or-groq-api-key-here
+NVIDIA_API_KEY_ALERTS=your-nvidia-or-groq-api-key-here
+
+# AI — optional Cerebras (becomes primary if set)
+# AI_API_KEY_CEREBRAS=csk-your-cerebras-key-here
 ```
