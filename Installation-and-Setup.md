@@ -8,8 +8,15 @@ This guide covers the full setup of Hybrid R-Sentry on Kali Linux.
 
 - Kali Linux (tested on latest)
 - Python 3.13
+- Node.js 22
 - Docker & Docker Compose
 - Git
+
+**For eBPF sensor (default mode):**
+- Linux kernel ≥ 6.19 (`uname -r` to check)
+- BCC 0.35: `sudo apt install python3-bpfcc bpfcc-tools -y`
+
+> If your kernel is older than 6.19 or BCC install fails, set `SENSOR_BACKEND=inotify` in `.env` and the system will fall back to the watchdog-based sensor automatically.
 
 ---
 
@@ -22,7 +29,15 @@ git clone https://github.com/Mohhudib/hybrid-rsentry.git
 cd hybrid-rsentry
 ```
 
-### Step 2 — Run First-Time Setup
+### Step 2 — Install BCC (for eBPF sensor)
+
+```bash
+sudo apt install python3-bpfcc bpfcc-tools -y
+```
+
+This is required for the default eBPF sensor backend. Skip this step and set `SENSOR_BACKEND=inotify` in `.env` if your kernel is below 6.19.
+
+### Step 3 — Run First-Time Setup
 
 ```bash
 bash setup.sh
@@ -35,7 +50,7 @@ bash setup.sh
 - Installs all Node/React dependencies in `frontend/`
 - Copies `.env.example` to `.env` if it doesn't already exist
 
-### Step 3 — Configure Environment Variables
+### Step 4 — Configure Environment Variables
 
 ```bash
 nano .env
@@ -50,7 +65,7 @@ You must fill in:
 
 See the [Configuration](Configuration) page for the full variable reference.
 
-### Step 4 — Start Everything
+### Step 5 — Start Everything
 
 ```bash
 bash start.sh
@@ -58,7 +73,7 @@ bash start.sh
 
 `start.sh` starts all five processes in the correct order and logs to `/tmp/rsentry-*.log`. Press `Ctrl+C` to stop all services cleanly.
 
-### Step 5 — Open the Dashboard
+### Step 6 — Open the Dashboard
 
 ```
 http://localhost:3000

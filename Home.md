@@ -1,6 +1,6 @@
 # Hybrid R-Sentry Wiki
 
-Welcome to the official documentation for **Hybrid R-Sentry** — a real-time ransomware detection and auto-containment system for Linux endpoints.
+Welcome to the official documentation for **Hybrid R-Sentry** — a real-time ransomware detection and auto-containment system for Linux endpoints, featuring a kernel-level eBPF sensor, AI-powered threat analyst, and a Kibana-style SIEM dashboard.
 
 **[Landing Page](https://mohhudib.github.io/hybrid-rsentry/)** · **[GitHub Repository](https://github.com/Mohhudib/hybrid-rsentry)**
 
@@ -12,7 +12,7 @@ Welcome to the official documentation for **Hybrid R-Sentry** — a real-time ra
 |---|---|
 | [Project Overview](Project-Overview) | What the system does and why |
 | [Architecture](Architecture) | System design and component breakdown |
-| [Detection Engine](Detection-Engine) | How each detection layer works |
+| [Detection Engine](Detection-Engine) | How each detection layer works (inotify + eBPF) |
 | [Auto-Containment](Auto-Containment) | The tree-aware SIGSTOP → iptables → SIGKILL pipeline |
 | [AI Threat Analyst](AI-Threat-Analyst) | Multi-provider LLM analysis (Cerebras → NVIDIA → Groq) |
 | [Installation & Setup](Installation-and-Setup) | Full setup guide for Kali Linux |
@@ -23,4 +23,4 @@ Welcome to the official documentation for **Hybrid R-Sentry** — a real-time ra
 
 ---
 
-> Built as a cybersecurity capstone project — combining behavioral detection, adaptive defense, and AI-assisted threat analysis.
+> Built as a cybersecurity capstone project — combining behavioral detection, kernel-level eBPF monitoring, adaptive defense, and AI-assisted threat analysis.

@@ -30,9 +30,10 @@ Hybrid R-Sentry addresses this by:
 | Process Lineage Scoring | Scores suspicious process ancestry chains + dpkg binary hash verification |
 | Ransomware Extension Detection | Renames to `.enc`, `.locked`, `.wcry` etc. fire CRITICAL or HIGH alerts |
 | Markov Chain Repositioning | Adapts canary placement to predicted attack hotspots |
+| eBPF Kernel Sensor | TRACEPOINT_PROBE rename syscall monitoring; velocity burst detection; ransomware family profiling (LockBit5/Akira/ESXi) — kernel 6.19+, BCC 0.35 |
 | Tree-Aware Auto-Containment | Freezes and kills the entire malicious process tree automatically |
 | AI Threat Classification | Multi-provider LLM explains each threat with type, technique, and recommendation |
-| Live Dashboard | Real-time WebSocket feed with alerts, events, host risk, and PDF forensic export |
+| SIEM Dashboard | Kibana-style 3-column layout: FacetRail filter panel, stacked histogram, D3 force graph, alert flyout, PDF forensic export |
 
 ---
 
@@ -46,8 +47,9 @@ This project was built as a **cybersecurity capstone** running on Kali Linux. Th
 
 | Layer | Technology |
 |---|---|
-| Agent | Python 3.13, watchdog, psutil, networkx, numpy, scipy |
-| Backend | FastAPI, SQLAlchemy async, PostgreSQL, Redis, Celery |
+| Agent (inotify) | Python 3.13, watchdog 6, psutil, networkx, numpy, scipy |
+| Agent (eBPF) | Python 3.13, BCC 0.35 (`python3-bpfcc`), kernel 6.19+ — `agent/monitor_ebpf.py` |
+| Backend | FastAPI, SQLAlchemy async, PostgreSQL, asyncpg, Redis, Celery |
 | AI | Cerebras / NVIDIA / Groq (OpenAI-compatible, multi-provider fallback) |
-| Frontend | React 19, Vite 5, Tailwind CSS, Recharts, jsPDF |
-| Infrastructure | Docker Compose (PostgreSQL + Redis) |
+| Frontend | React 19, Vite 5, Tailwind CSS 3, D3 v7, Recharts, jsPDF, IBM Plex Sans/Mono, Font Awesome 6.5.1 |
+| Infrastructure | Docker Compose (PostgreSQL + Redis), Node.js 22 |

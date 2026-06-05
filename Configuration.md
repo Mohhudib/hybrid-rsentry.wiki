@@ -30,7 +30,9 @@ cp .env.example .env
 |---|---|---|
 | `CANARY_COUNT` | `15` | Number of canary files to place across the watch path |
 | `SECRET_KEY` | — | Secret key for the FastAPI app (required in production) |
-| `AI_API_KEY_CEREBRAS` | _(unset)_ | Cerebras API key — if set, Cerebras becomes the **primary** AI provider (fastest); NVIDIA/Groq keys are used as fallback |
+| `SENSOR_BACKEND` | `ebpf` | Sensor backend to use: `ebpf` (kernel tracepoints, requires BCC) or `inotify` (userspace watchdog). Use `inotify` if kernel < 6.19 or BCC is not installed. |
+| `DRY_RUN` | `false` | Set to `true` to disable actual containment actions (SIGSTOP, iptables, SIGKILL). Evidence is still captured and all alerts/events are created normally. Safe for testing. |
+| `AI_API_KEY_CEREBRAS` | _(unset)_ | Cerebras API key — if set, Cerebras becomes the **primary** AI provider (fastest, ~200ms); NVIDIA/Groq keys are used as fallback |
 
 ---
 
@@ -88,6 +90,13 @@ HOST_ID=ATOMIC
 BACKEND_URL=http://localhost:8000
 WATCH_PATH=/home/mohammad/Documents
 CANARY_COUNT=15
+
+# Sensor backend — ebpf (default) requires python3-bpfcc + kernel 6.19+
+# Set to inotify if BCC is not installed or kernel is too old
+# SENSOR_BACKEND=inotify
+
+# Dry run — disables actual containment actions (for testing)
+# DRY_RUN=true
 
 # AI — primary + fallback keys
 NVIDIA_API_KEY=your-nvidia-or-groq-api-key-here

@@ -1,6 +1,6 @@
 # Detection Engine
 
-Hybrid R-Sentry uses **five detection layers** that work together to produce a high-confidence threat score. Each layer catches a different aspect of ransomware behavior.
+Hybrid R-Sentry uses **six detection layers** that work together to produce a high-confidence threat score. Each layer catches a different aspect of ransomware behavior. The first five layers run in the inotify-based agent (`monitor.py`); Layer 6 is the optional eBPF kernel sensor (`monitor_ebpf.py`) that provides deeper, lower-latency visibility.
 
 ---
 
@@ -99,6 +99,29 @@ Score range: **0–100**. A score >= 40 triggers an alert.
 - Repositioning is logged as `MARKOV_REPOSITION` event (not treated as a threat)
 - Runs every 300 seconds by default
 - `_is_safe_target()` blocks all system paths — never repositions into `.git/`, `/proc/`, `/sys/`, `/dev/`, `/run/`
+
+---
+
+## Layer 6 — eBPF Kernel Sensor
+
+**What it does:** A kernel-level sensor (`agent/monitor_ebpf.py`) that attaches to rename syscall tracepoints to observe file operations at the kernel boundary — below the userspace filesystem layer. This provides faster detection, richer context, and the ability to profile known ransomware families by their behavioral signatures.
+
+**Requirements:** Linux kernel ≥ 6.19 with BCC 0.35 installed (`sudo apt install python3-bpfcc bpfcc-tools -y`). Falls back to inotify automatically if BCC is not available (`SENSOR_BACKEND=inotify` in `.env`).
+
+**Key capabilities:**
+
+| Feature | Description |
+|---|---|
+| TRACEPOINT_PROBE | Attaches to `sys_enter_rename` / `sys_enter_renameat2` tracepoints — kernel-level, not userspace polling |
+| BPF_PERF_OUTPUT | Uses perf ring buffer (BCC 0.35 compatible, not BPF_RINGBUF) for low-latency event delivery |
+| Velocity burst detection | Fires if a single process renames more than N files per second — catches encryption bursts before entropy thresholds are crossed |
+| Ransomware family profiling | Recognizes behavioral signatures of LockBit 5.0 (16-char extension, two-pass), Akira (intermittent encryption), and ESXi-targeting variants |
+| IGNORE_COMMS suppression | Built-in false positive suppression — filters out known benign processes (package managers, git, etc.) at the kernel level |
+| Canary touch detection | Fires CRITICAL immediately if a canary-named file (`AAA_*`) is renamed/deleted in the kernel event stream |
+
+**Sensor backend selection:** Set `SENSOR_BACKEND=ebpf` (default) or `SENSOR_BACKEND=inotify` in `.env`.
+
+**Why eBPF?** Userspace inotify events can be delayed or coalesced by the kernel under high filesystem load. eBPF tracepoints fire synchronously inside the kernel syscall path — providing sub-millisecond latency and making it much harder for ransomware to evade detection by timing attacks.
 
 ---
 

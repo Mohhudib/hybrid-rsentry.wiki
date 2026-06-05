@@ -6,16 +6,27 @@
 ┌─────────────────────────────────────────────────────────────┐
 │                      Linux Endpoint                          │
 │                                                             │
-│  ┌─────────────┐  ┌─────────────┐  ┌──────────────────┐   │
-│  │  Watchdog   │  │   Entropy   │  │    Process       │   │
-│  │  Monitor    │─▶│   Engine    │─▶│    Lineage       │   │
-│  └─────────────┘  └─────────────┘  └──────────────────┘   │
-│         │                                    │              │
-│         ▼                                    ▼              │
-│  ┌─────────────┐                  ┌──────────────────┐     │
-│  │   Markov    │                  │ Tree-Aware       │     │
-│  │ Repositioner│                  │ Auto-Containment │     │
-│  └─────────────┘                  └──────────────────┘     │
+│  ┌───────────────────────────────────────────────────────┐  │
+│  │                    Agent Layer                         │  │
+│  │                                                       │  │
+│  │  ┌──────────────┐  OR  ┌───────────────────────────┐ │  │
+│  │  │  inotify     │      │  eBPF Sensor              │ │  │
+│  │  │  (watchdog)  │      │  (TRACEPOINT_PROBE,       │ │  │
+│  │  │  monitor.py  │      │  kernel 6.19+, BCC 0.35)  │ │  │
+│  │  └──────┬───────┘      └─────────────┬─────────────┘ │  │
+│  │         └──────────┬─────────────────┘               │  │
+│  │                    ▼                                  │  │
+│  │  ┌─────────────┐  ┌─────────────┐  ┌──────────────┐ │  │
+│  │  │   Entropy   │  │   Lineage   │  │  Extension   │ │  │
+│  │  │   Engine    │  │   Scorer    │  │  Detection   │ │  │
+│  │  └─────────────┘  └─────────────┘  └──────────────┘ │  │
+│  │         │                 │                │          │  │
+│  │         ▼                 ▼                ▼          │  │
+│  │  ┌─────────────┐  ┌─────────────────────────────┐   │  │
+│  │  │   Markov    │  │   Tree-Aware Auto-Containment│   │  │
+│  │  │ Repositioner│  │ SIGSTOP→evidence→iptables→kill│   │  │
+│  │  └─────────────┘  └─────────────────────────────┘   │  │
+│  └───────────────────────────────────────────────────────┘  │
 └───────────────────────┬─────────────────────────────────────┘
                         │ HTTP POST /api/events
                         ▼
@@ -36,8 +47,12 @@
                                              │ WebSocket      │
                                              ▼               │
 ┌─────────────────────────────────────────────────────────────┐
-│                    React Dashboard                           │
-│   Overview · Alerts · Hosts · Filesystem · AI Analyst · PDF │
+│              React 19 SIEM Dashboard (Vite 5)                │
+│                                                             │
+│  TopBar: Overview · Alerts · Hosts · Detections · AI · PDF  │
+│  FacetRail filter │ MetricsStrip │ AlertsHistogram          │
+│  AlertsTable + DetailFlyout (D3 force graph)                │
+│  StatusBar: agents · EPS · WS status · cluster              │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -46,18 +61,21 @@
 ## Component Breakdown
 
 ### Agent (`agent/`)
-Runs on the monitored Linux endpoint. Watches the filesystem using `watchdog` (inotify) and sends events to the backend.
+Runs on the monitored Linux endpoint. Supports two sensor backends: **inotify** (via watchdog) and **eBPF** (kernel-level tracepoints). Both emit the same event interface to the rest of the pipeline.
 
 | File | Role |
 |---|---|
-| `monitor.py` | Main orchestrator — coordinates all detection layers; `_validate_watch_path()` at startup |
+| `monitor.py` | Main orchestrator — inotify backend; `_validate_watch_path()` exits if WATCH_PATH inside git repo |
+| `monitor_ebpf.py` | eBPF sensor — TRACEPOINT_PROBE rename syscalls; velocity burst detection; ransomware family profiling (LockBit5/Akira/ESXi); IGNORE_COMMS FP suppression; kernel 6.19+, BCC 0.35 |
 | `graph.py` | Filesystem graph, BFS canary placement, orphan cleanup |
-| `entropy.py` | Rolling Shannon entropy delta engine; 5000-file LRU memory cap |
-| `lineage.py` | Process ancestry scorer (0–100); dpkg hash verification; SHA-256 LRU cache |
+| `entropy.py` | Rolling Shannon entropy delta engine; 5000-file LRU memory cap; 65 KB partial reads |
+| `lineage.py` | Process ancestry scorer (0–100); dpkg hash verification (416 K hashes); SHA-256 LRU cache |
 | `adaptive.py` | Markov chain canary repositioner; `_is_safe_target()` blocks system paths |
-| `containment.py` | Tree-aware SIGSTOP → evidence capture → iptables DROP → SIGKILL |
+| `containment.py` | Tree-aware SIGSTOP → evidence capture → iptables DROP → SIGKILL; PID resolved from /proc |
 | `client.py` | HTTP client that sends events to the backend |
 | `exceptions.py` | Whitelist rules + smart /tmp filter to suppress false positives |
+
+**Sensor backend selection:** Set `SENSOR_BACKEND=ebpf` (default) or `SENSOR_BACKEND=inotify` in `.env`. eBPF requires `python3-bpfcc` installed and kernel ≥ 6.19.
 
 ### Backend (`backend/`)
 FastAPI application that receives events, stores them, manages alerts, and pushes live updates.
@@ -74,19 +92,52 @@ FastAPI application that receives events, stores them, manages alerts, and pushe
 | `models/schemas.py` | SQLAlchemy ORM models + Pydantic schemas |
 
 ### Frontend (`frontend/src/`)
-React 18 dashboard with live WebSocket updates.
+React 19 SIEM dashboard with Kibana-style layout, D3 force graph, and live WebSocket updates.
 
 | File | Role |
 |---|---|
-| `App.jsx` | Root component; WebSocket state and AI state lifted here; handles `ai_analysis` + `ai_analysis_update` |
-| `pages/Overview.jsx` | Main dashboard with stats, chart, alert feed |
-| `pages/AlertsPage.jsx` | Alert list with ACK and AI analyze per alert |
-| `pages/AIAnalystPage.jsx` | AI analysis feed with pending cards and health check |
-| `pages/HostsPage.jsx` | Host cards with risk gauge and contain/release |
-| `pages/FilesystemPage.jsx` | Filesystem tree with canary zones and entropy bars |
-| `pages/ReportsPage.jsx` | PDF forensic export — date/severity filter, host overview table, SHA-256 footer |
-| `components/StatsBar.jsx` | 6 live stat cards |
-| `components/FileSystemTree.jsx` | Interactive filesystem tree |
+| `App.jsx` | Root component; TopBar + StatusBar layout; WebSocket + AI state; passes `liveEvent` to AlertsPage |
+| `index.jsx` | Entry point (.jsx required by Vite production build) |
+| `index.css` | CSS variable design system (`--bg`, `--panel`, `--crit`, `--accent` etc.) + SIEM utility classes |
+| `vite.config.js` | Vite: React plugin + proxy (/api, /ws) + `process.env` shim |
+| `components/TopBar.jsx` | Horizontal nav bar (replaces Sidebar) — brand + 6 tabs + alert badge |
+| `components/StatusBar.jsx` | Bottom status bar — agents, EPS, WS status, last refreshed, cluster |
+| `components/FacetRail.jsx` | Left filter panel on Alerts page — collapsible field groups |
+| `components/MetricsStrip.jsx` | 6 live metrics (open/critical/high/hosts/EPS/event types) |
+| `components/AlertsHistogram.jsx` | Stacked 30-min histogram from `/api/events` |
+| `components/AlertsTable.jsx` | Sortable alerts table — severity dot, risk meter, status |
+| `components/DetailFlyout.jsx` | Right flyout on alert click — Summary/Entity/MITRE/Filesystem graph/Raw JSON |
+| `components/EventDetailModal.jsx` | Modal on TacticalResponseLog event click — same sections as flyout |
+| `components/FileSystemGraph.jsx` | D3 v7 Obsidian-style force-directed graph — zoom/drag/tooltip; selected node pulled to center |
+| `components/FileSystemTree.jsx` | Text tree (Detections page only) — `highlightPath` + `compact` props |
+| `components/TacticalResponseLog.jsx` | Event rows — now clickable → opens EventDetailModal |
+| `pages/AlertsPage.jsx` | 3-column SIEM layout: FacetRail + (MetricsStrip + Histogram + Table) + DetailFlyout |
+| `pages/Overview.jsx` | Dashboard — EventChart, AlertFeed, TacticalResponseLog, HostRiskPanel |
+| `pages/AIAnalystPage.jsx` | AI analysis cards with pending spinners and health check |
+| `pages/HostsPage.jsx` | Host cards with radial risk gauge, alert breakdown, contain/release |
+| `pages/FilesystemPage.jsx` | "Detections" in nav — FileSystemTree with search |
+| `pages/ReportsPage.jsx` | PDF forensic export — date/severity filter + host overview table |
+
+**Navigation tab mapping (TopBar):**
+
+| Tab | Page |
+|---|---|
+| Overview | Dashboard (EventChart, TacticalResponseLog, etc.) |
+| Alerts | 3-column SIEM AlertsPage |
+| Hosts | HostsPage |
+| Detections | FilesystemPage |
+| AI Analyst | AIAnalystPage |
+| Reports | ReportsPage |
+
+### Simulations (`simulations/`)
+Attack simulation scripts used to validate detection performance.
+
+| File | Role |
+|---|---|
+| `sim_common.py` | Shared engine — profile, corpus population, run_attack, backup/restore |
+| `sim_lockbit.py` | LockBit 5.0 two-pass simulation with 16-char extension |
+| `sim_akira.py` | Akira intermittent encryption simulation |
+| `sim_qilin.py` | Qilin percent-encryption simulation |
 
 ---
 
@@ -96,10 +147,10 @@ React 18 dashboard with live WebSocket updates.
 File modified on disk
         │
         ▼
-watchdog fires event
+inotify (watchdog) OR eBPF TRACEPOINT_PROBE fires
         │
         ▼
-monitor._handle_event()
+monitor._handle_event() / eBPF perf event callback
    ├── _validate_watch_path() checked at startup
    ├── is_whitelisted? → skip
    ├── is_canary? → CRITICAL immediately
@@ -125,7 +176,7 @@ Backend creates Event + Alert in PostgreSQL
               └── publish ai_analysis_update → Redis rsentry:ai
                           │
                           ▼
-                WebSocket → React dashboard
+                WebSocket → React SIEM dashboard
 ```
 
 ---
@@ -148,3 +199,24 @@ Backend creates Event + Alert in PostgreSQL
 | `rsentry:alerts` | New alerts and acknowledgment notifications |
 | `rsentry:events` | New detection events for live feed |
 | `rsentry:ai` | AI analysis results (PENDING + final), health check results |
+
+---
+
+## Frontend Design System
+
+The dashboard uses a CSS variable design system defined in `index.css`:
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `--bg` | `#131519` | Page background |
+| `--panel` | `#191b21` | Card / panel background |
+| `--panel-2` | `#1e2027` | Elevated panel |
+| `--border` | `#2b2e37` | Borders |
+| `--crit` | `#d8503c` | Critical severity |
+| `--high` | `#d6873a` | High severity |
+| `--med` | `#c9b13f` | Medium severity |
+| `--low` | `#5b8fb0` | Low severity |
+| `--accent` | `#4f8cc9` | Interactive accent |
+| `--ok` | `#4e9e7e` | Success / healthy |
+
+Typography: IBM Plex Sans (body) + IBM Plex Mono (code/data fields), loaded from Google Fonts via `index.html`. Icons: Font Awesome 6.5.1 (CDN).

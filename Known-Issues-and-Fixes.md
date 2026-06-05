@@ -156,3 +156,65 @@ git pull origin main
 ### auto-acknowledge Pointing to Wrong ID
 **Problem:** `analyze_alert` endpoint was passing `event_id` instead of `alert_id` to the `analyze_alert_ai` Celery task. Auto-acknowledge after AI analysis never fired.
 **Fix:** Endpoint now passes the correct `alert_id`. The `event_id` is embedded in `event_data` so the AI Analyst page can still match and render the correct card.
+
+---
+
+## Vite/CORS/Frontend Issues
+
+### CORS Errors — Dashboard Shows No Alerts
+**Problem:** Vite grabbed a different port (e.g. port 3002) because port 3000 was already occupied. `api/client.js` had a hardcoded `http://localhost:8000` base URL, bypassing the Vite proxy. The backend's CORS policy only allowed port 3000, so all requests from port 3002 were blocked.
+**Symptom:** Dashboard loads but no alerts or events appear. Browser console shows CORS errors.
+**Fix:** Changed `client.js` base URL from `'http://localhost:8000'` to `''` (empty string). Axios now uses relative paths (`/api/...`) which Vite proxies to port 8000 regardless of which port Vite is on.
+**Also fix the port conflict:**
+```bash
+sudo pkill -f uvicorn && sudo pkill -f celery && sudo pkill -f agent.monitor
+kill $(lsof -t -i:3000) 2>/dev/null
+sleep 2 && bash start.sh
+```
+
+---
+
+### Duplicate Processes After git pull
+**Problem:** After `git pull`, old root-owned uvicorn was still holding port 8000. New `start.sh` backend failed silently with `[Errno 98] Address already in use`. Frontend hit the old stale backend with stale data.
+**Symptom:** `tail /tmp/rsentry-backend.log` shows `ERROR: [Errno 98] Address already in use`
+**Fix:** Always kill all running processes before restarting after a pull:
+```bash
+sudo pkill -f uvicorn
+sudo pkill -f celery
+sudo pkill -f "agent.monitor"
+kill $(lsof -t -i:3000) 2>/dev/null
+sleep 2
+bash start.sh
+```
+
+---
+
+## eBPF Issues
+
+### eBPF Sensor Fails Silently — python3-bpfcc Not Installed
+**Problem:** `agent.monitor` defaults to `SENSOR_BACKEND=ebpf` but `python3-bpfcc` was not installed. The agent starts and logs `backend=eBPF mode=enforce` but immediately exits — no events are detected.
+**Symptom:** `tail /tmp/rsentry-agent.log` shows something like `[ebpf] python3-bpfcc not installed` or the log file stays empty after agent start.
+**Fix:**
+```bash
+sudo apt install python3-bpfcc bpfcc-tools -y
+```
+Then restart the agent. **Temporary workaround** (no restart needed for other services):
+```bash
+# Add to .env
+SENSOR_BACKEND=inotify
+# Then restart just the agent
+sudo pkill -f agent.monitor
+cd ~/hybrid-rsentry && set -a && source .env && set +a && sudo -E ~/hybrid-rsentry/venv/bin/python -m agent.monitor
+```
+
+---
+
+## npm Issues
+
+### npm ENOTEMPTY During Install
+**Problem:** `npm install` failed with `ENOTEMPTY: directory not empty, rename node_modules/typescript`.
+**Fix:**
+```bash
+rm -rf node_modules
+npm install
+```
