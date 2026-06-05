@@ -11,11 +11,13 @@ Hybrid R-Sentry uses **six detection layers** that work together to produce a hi
 **Why it works:** Ransomware encrypts files indiscriminately — it will inevitably touch the canary files. Legitimate processes have no reason to touch files named `AAA_`.
 
 **Key details:**
-- 15 canary files placed by default (configurable via `CANARY_COUNT`)
-- Placement strategy: BFS across directory tree for maximum coverage
+- 30 canary files placed by default (configurable via `CANARY_COUNT`)
+- **4 naming prefixes:** `AAA_`, `aaa_`, `ZZZ_`, `zzz_` — 4× the surface area vs. a single prefix
+- Placement strategy: BFS across directory tree, 5 canaries per directory spread across prefixes
 - Any canary touch, move, or deletion → CRITICAL → auto-containment fires immediately
-- `AAA_*.txt` is excluded from `.gitignore` so they can never be accidentally committed
-- Markov repositioner is blocked from placing canaries into `.git/`, `/proc/`, `/sys/`, `/dev/`, `/run/`
+- All 4 prefix variants are excluded from `.gitignore` to prevent accidental commits
+- In eBPF mode, canary inodes are registered in the `canary_inodes` BPF map at startup — renames are blocked at the kernel level (`-EPERM`) before any file is overwritten
+- Markov repositioner (inotify mode only) is blocked from placing canaries into `.git/`, `/proc/`, `/sys/`, `/dev/`, `/run/`
 - Agent validates `WATCH_PATH` at startup and exits if it's inside a git repo
 
 ---
@@ -104,7 +106,7 @@ Score range: **0–100**. A score >= 40 triggers an alert.
 
 ## Layer 6 — eBPF Kernel Sensor
 
-**What it does:** A kernel-level sensor (`agent/monitor_ebpf.py`) that attaches to rename syscall tracepoints to observe file operations at the kernel boundary — below the userspace filesystem layer. This provides faster detection, richer context, and the ability to profile known ransomware families by their behavioral signatures.
+**What it does:** A kernel-level sensor (`agent/monitor_ebpf.py`) that attaches to multiple syscall probes and (optionally) a BPF LSM hook to detect and block ransomware behavior at the kernel boundary — below the userspace filesystem layer. Provides faster detection, richer behavioral context, and the ability to block canary file renames in nanoseconds.
 
 **Requirements:** Linux kernel ≥ 6.19 with BCC 0.35 installed (`sudo apt install python3-bpfcc bpfcc-tools -y`). Falls back to inotify automatically if BCC is not available (`SENSOR_BACKEND=inotify` in `.env`).
 
@@ -112,16 +114,28 @@ Score range: **0–100**. A score >= 40 triggers an alert.
 
 | Feature | Description |
 |---|---|
-| TRACEPOINT_PROBE | Attaches to `sys_enter_rename` / `sys_enter_renameat2` tracepoints — kernel-level, not userspace polling |
-| BPF_PERF_OUTPUT | Uses perf ring buffer (BCC 0.35 compatible, not BPF_RINGBUF) for low-latency event delivery |
-| Velocity burst detection | Fires if a single process renames more than N files per second — catches encryption bursts before entropy thresholds are crossed |
-| Ransomware family profiling | Recognizes behavioral signatures of LockBit 5.0 (16-char extension, two-pass), Akira (intermittent encryption), and ESXi-targeting variants |
-| IGNORE_COMMS suppression | Built-in false positive suppression — filters out known benign processes (package managers, git, etc.) at the kernel level |
-| Canary touch detection | Fires CRITICAL immediately if a canary-named file (`AAA_*`) is renamed/deleted in the kernel event stream |
+| 5-syscall coverage | Monitors `openat` (file access), `vfs_write` (binary writes), `unlink` (file deletion), `rename` (velocity tracking), `execve` (child spawning) simultaneously via kprobes/tracepoints |
+| `proc_profile` BPF map | Per-process behavioral profile (10 000 entries): `files_opened`, `files_written`, `files_deleted`, `files_renamed`, `child_procs`, `write_bytes`, `score` (0–100), `alerted` flag |
+| Behavioral scoring (5 signals) | +35: rapid unlink+write (≥2 del/sec); +25: rename velocity ≥3; +15: total_ops>15 && deleted>3; +15: write/read symmetry; +10: child spawning + file ops |
+| Entropy verification | On `behavior_event`: if entropy ≥ 6.5 → BLOCK + SIGSTOP (silent encryption detected); if < 6.5 → ALERT only (prevents false positives) |
+| BPF LSM canary blocking | When `lsm=bpf` is active: `LSM_PROBE(path_rename)` + `canary_inodes` BPF map blocks canary renames with `-EPERM` in nanoseconds — no userspace roundtrip needed |
+| `blocked_pids` BPF map | Velocity burst sets a kernel-level block on the PID — all subsequent renames by that process are denied by the LSM hook |
+| Ransomware family profiling | Recognizes LockBit 5.0 (16-char extension, two-pass), Akira (`.akiracrypt`, intermittent), ESXi-targeting (`.vmdk`/`.vmx`/`.vmem`) |
+| `IGNORE_COMMS` suppression | Filters out 40+ known benign processes (Docker, Redis, git, apt, npm, uvicorn, Celery, Firefox, etc.) before any scoring |
+| Run modes | `--mode audit` (alert only, no SIGSTOP); `--selftest` (unit-tests the engine); `--seed-canaries` (place canaries without running sensor); `--print-bpf` (print compiled BPF program) |
 
 **Sensor backend selection:** Set `SENSOR_BACKEND=ebpf` (default) or `SENSOR_BACKEND=inotify` in `.env`.
 
-**Why eBPF?** Userspace inotify events can be delayed or coalesced by the kernel under high filesystem load. eBPF tracepoints fire synchronously inside the kernel syscall path — providing sub-millisecond latency and making it much harder for ransomware to evade detection by timing attacks.
+**Markov repositioning:** Disabled when using eBPF backend — the eBPF sensor tracks file access patterns via `proc_profile` directly, making Markov repositioning redundant.
+
+**BPF LSM activation:** The `canary_inodes` kernel-level blocking requires the `lsm=bpf` kernel boot parameter. Without it, the sensor falls back to SIGSTOP via the userspace `contain()` callback. To enable:
+```bash
+# Add to /etc/default/grub:
+GRUB_CMDLINE_LINUX="lsm=bpf"
+sudo update-grub && sudo reboot
+```
+
+**Why eBPF?** Userspace inotify events can be delayed or coalesced by the kernel. eBPF probes fire inside the kernel syscall path — sub-millisecond latency and no way for ransomware to evade by timing userspace polling.
 
 ---
 

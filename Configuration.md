@@ -28,9 +28,9 @@ cp .env.example .env
 
 | Variable | Default | Description |
 |---|---|---|
-| `CANARY_COUNT` | `15` | Number of canary files to place across the watch path |
+| `CANARY_COUNT` | `30` | Number of canary files to place across the watch path (uses 4 prefixes: AAA_, aaa_, ZZZ_, zzz_) |
 | `SECRET_KEY` | — | Secret key for the FastAPI app (required in production) |
-| `SENSOR_BACKEND` | `ebpf` | Sensor backend to use: `ebpf` (kernel tracepoints, requires BCC) or `inotify` (userspace watchdog). Use `inotify` if kernel < 6.19 or BCC is not installed. |
+| `SENSOR_BACKEND` | `ebpf` | Sensor backend: `ebpf` (5-syscall + BPF LSM, requires BCC + kernel ≥ 6.19) or `inotify` (userspace watchdog). Use `inotify` if kernel is too old or BCC is not installed. |
 | `DRY_RUN` | `false` | Set to `true` to disable actual containment actions (SIGSTOP, iptables, SIGKILL). Evidence is still captured and all alerts/events are created normally. Safe for testing. |
 | `AI_API_KEY_CEREBRAS` | _(unset)_ | Cerebras API key — if set, Cerebras becomes the **primary** AI provider (fastest, ~200ms); NVIDIA/Groq keys are used as fallback |
 
@@ -76,6 +76,37 @@ sudo -E venv/bin/python -m agent.monitor
 
 ---
 
+---
+
+## BPF LSM Canary Blocking (Optional, Maximum Protection)
+
+For kernel-level canary blocking (`-EPERM` in nanoseconds, no userspace roundtrip), activate the BPF LSM:
+
+```bash
+# Add lsm=bpf to your kernel boot parameters:
+sudo nano /etc/default/grub
+# Set: GRUB_CMDLINE_LINUX="lsm=bpf"
+sudo update-grub && sudo reboot
+```
+
+Without this, the eBPF sensor still detects and SIGSTOP-contains, but the blocking happens in userspace after the rename is observed.
+
+---
+
+## Static Docker Network
+
+`docker-compose.yml` uses a static network `192.168.100.0/24`:
+
+| Service | IP |
+|---|---|
+| Backend (FastAPI) | `192.168.100.10` |
+| PostgreSQL | `192.168.100.20` |
+| Redis | `192.168.100.30` |
+
+The `DATABASE_URL` and `REDIS_URL` in `.env` use `localhost` (for the agent running outside Docker) while the Dockerized services use their internal IPs for container-to-container communication. No changes needed to `.env` — the Docker Compose file injects the correct internal URLs into the containerized services automatically.
+
+---
+
 ## Full .env Example
 
 ```env
@@ -89,7 +120,7 @@ SECRET_KEY=change-me-in-production-use-32-chars
 HOST_ID=ATOMIC
 BACKEND_URL=http://localhost:8000
 WATCH_PATH=/home/mohammad/Documents
-CANARY_COUNT=15
+CANARY_COUNT=30
 
 # Sensor backend — ebpf (default) requires python3-bpfcc + kernel 6.19+
 # Set to inotify if BCC is not installed or kernel is too old

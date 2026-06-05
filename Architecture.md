@@ -77,6 +77,13 @@ Runs on the monitored Linux endpoint. Supports two sensor backends: **inotify** 
 
 **Sensor backend selection:** Set `SENSOR_BACKEND=ebpf` (default) or `SENSOR_BACKEND=inotify` in `.env`. eBPF requires `python3-bpfcc` installed and kernel ≥ 6.19.
 
+**eBPF sensor capabilities (current):**
+- 5-syscall behavioral detection: `openat`, `vfs_write`, `unlink`, `rename`, `execve`
+- `proc_profile` BPF map: per-process behavioral scoring (0–100)
+- BPF LSM `canary_inodes` map: blocks canary renames with `-EPERM` (requires `lsm=bpf` kernel boot param)
+- `blocked_pids` BPF map: velocity burst blocks all subsequent renames by the offending PID
+- Markov repositioning is **disabled** in eBPF mode (behavioral tracking replaces it)
+
 ### Backend (`backend/`)
 FastAPI application that receives events, stores them, manages alerts, and pushes live updates.
 
@@ -189,6 +196,20 @@ Backend creates Event + Alert in PostgreSQL
 | `events` | All detection events from the agent |
 | `alerts` | Alerts generated for HIGH/CRITICAL/MEDIUM events |
 | `evidence` | Forensic evidence captured during containment |
+
+---
+
+## Docker Network
+
+`docker-compose.yml` uses a static bridged network (`192.168.100.0/24`) to give each service a predictable IP:
+
+| Service | Container IP |
+|---|---|
+| FastAPI backend | `192.168.100.10` |
+| PostgreSQL | `192.168.100.20` |
+| Redis | `192.168.100.30` |
+
+The agent runs **outside Docker** on Kali and connects to `localhost:8000` (backend) / `localhost:5432` (Postgres) / `localhost:6379` (Redis) via the host-mapped ports. Containerized Celery workers use the internal IPs injected by Compose.
 
 ---
 
