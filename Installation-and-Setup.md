@@ -14,7 +14,10 @@ This guide covers the full setup of Hybrid R-Sentry on Kali Linux.
 
 **For eBPF sensor (default mode):**
 - Linux kernel ≥ 6.19 (`uname -r` to check)
-- BCC 0.35: `sudo apt install python3-bpfcc bpfcc-tools -y`
+- BCC 0.35 + kernel headers:
+  ```bash
+  sudo apt install python3-bpfcc bpfcc-tools linux-headers-$(uname -r) -y
+  ```
 
 > If your kernel is older than 6.19 or BCC install fails, set `SENSOR_BACKEND=inotify` in `.env` and the system will fall back to the watchdog-based sensor automatically.
 
@@ -32,10 +35,15 @@ cd hybrid-rsentry
 ### Step 2 — Install BCC (for eBPF sensor)
 
 ```bash
-sudo apt install python3-bpfcc bpfcc-tools -y
+sudo apt install python3-bpfcc bpfcc-tools linux-headers-$(uname -r) -y
 ```
 
 This is required for the default eBPF sensor backend. Skip this step and set `SENSOR_BACKEND=inotify` in `.env` if your kernel is below 6.19.
+
+**Verify your kernel version:**
+```bash
+uname -r   # must be ≥ 6.19.0
+```
 
 ### Step 3 — Run First-Time Setup
 
@@ -145,6 +153,52 @@ bash test_event.sh
 ```
 
 This sends a `CANARY_TOUCHED` event and verifies a CRITICAL alert + AI analysis is produced end-to-end.
+
+---
+
+## eBPF Mode
+
+When `SENSOR_BACKEND=ebpf` (the default), the agent uses the kernel-level sensor for sub-millisecond detection. There are two optional enhancements:
+
+### Confirm BCC is loaded
+```bash
+tail -f /tmp/rsentry-agent.log
+# Should show: [ebpf] backend=eBPF mode=enforce
+# If it shows BCC import error, run: sudo apt install python3-bpfcc bpfcc-tools linux-headers-$(uname -r) -y
+```
+
+### Enable BPF LSM for kernel-level canary blocking (optional)
+Without BPF LSM, detection fires after the rename. With BPF LSM, canary renames are **blocked before any bytes are overwritten** (-EPERM in nanoseconds):
+
+```bash
+# Edit grub config
+sudo nano /etc/default/grub
+# Add lsm=bpf to GRUB_CMDLINE_LINUX:
+# GRUB_CMDLINE_LINUX="lsm=bpf"
+sudo update-grub && sudo reboot
+```
+
+### Fall back to inotify (older kernel / no BCC)
+```bash
+# Add to .env:
+SENSOR_BACKEND=inotify
+# Then restart the agent only (other services don't need to restart)
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Agent watches wrong path / monitors all of `/home` | `sudo` stripped env vars | Always use `sudo -E` after sourcing `.env` |
+| Agent log empty after start | BCC not installed | `sudo apt install python3-bpfcc bpfcc-tools linux-headers-$(uname -r) -y` |
+| Backend port 8000 in use after git pull | Old uvicorn still running | `sudo pkill -f uvicorn && bash start.sh` |
+| Frontend port 3000 already in use | Previous node process | `kill $(lsof -t -i:3000) 2>/dev/null && bash start.sh` |
+| `npm install` fails with ENOTEMPTY | Corrupted node_modules | `rm -rf frontend/node_modules && cd frontend && npm install` |
+| CRITICAL alerts not auto-containing | Celery worker down | `tail /tmp/rsentry-celery.log` — source `.env` before starting Celery |
+
+See the [Known Issues & Fixes](Known-Issues-and-Fixes) page for the full list of problems and solutions.
 
 ---
 

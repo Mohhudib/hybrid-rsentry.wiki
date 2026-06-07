@@ -166,3 +166,33 @@ The system includes an exception whitelist (`agent/exceptions.py`) that suppress
 - **Smart /tmp filter:** files in `/tmp/` with document extensions (`.docx`, `.pdf`, etc.) bypass the whitelist — prevents ransomware staging in `/tmp/` being silently ignored
 
 Canary hits are **never whitelisted** — they always trigger regardless of process or path.
+
+---
+
+## Attack Simulations
+
+Three simulation scripts in `simulations/` are provided to validate detection performance without needing real ransomware:
+
+| Script | Ransomware | Pattern | Target |
+|---|---|---|---|
+| `sim_lockbit.py` | LockBit 5.0 | Two-pass: rename all → encrypt all; 16-char random extension | Triggers canary, entropy, extension detection |
+| `sim_akira.py` | Akira | Intermittent: encrypts ~60% of corpus randomly, `.akiracrypt` ext | Tests partial-corpus detection |
+| `sim_qilin.py` | Qilin | Percent-encryption single pass | Tests entropy + velocity detection |
+
+**How to run (with agent and backend running):**
+```bash
+cd ~/hybrid-rsentry
+source venv/bin/activate
+python -m simulations.sim_lockbit
+```
+
+All simulations backup and restore the corpus automatically — they are non-destructive.
+
+**Validation targets (LockBit 5.0 evaluation — `tests/test_lockbit.py`):**
+
+| Metric | Target | Result |
+|---|---|---|
+| Files encrypted before detection | < 3 | ✅ Met |
+| Detection latency | < 500 ms | ✅ Met |
+| False positive rate | 0% | ✅ Met |
+| Coverage | 100% | ✅ Met |

@@ -77,12 +77,14 @@ Runs on the monitored Linux endpoint. Supports two sensor backends: **inotify** 
 
 **Sensor backend selection:** Set `SENSOR_BACKEND=ebpf` (default) or `SENSOR_BACKEND=inotify` in `.env`. eBPF requires `python3-bpfcc` installed and kernel ≥ 6.19.
 
-**eBPF sensor capabilities (current):**
+**eBPF sensor capabilities (current — v2.1.0):**
 - 5-syscall behavioral detection: `openat`, `vfs_write`, `unlink`, `rename`, `execve`
-- `proc_profile` BPF map: per-process behavioral scoring (0–100)
-- BPF LSM `canary_inodes` map: blocks canary renames with `-EPERM` (requires `lsm=bpf` kernel boot param)
-- `blocked_pids` BPF map: velocity burst blocks all subsequent renames by the offending PID
-- Markov repositioning is **disabled** in eBPF mode (behavioral tracking replaces it)
+- `proc_profile` BPF map: 10,000-entry per-process behavioral profile (`files_opened`, `files_written`, `files_deleted`, `files_renamed`, `child_procs`, `write_bytes`, `score 0–100`, `alerted` flag)
+- BPF LSM `canary_inodes` map: blocks canary renames with `-EPERM` in nanoseconds (requires `lsm=bpf` kernel boot param)
+- `blocked_pids` BPF map: velocity burst blocks all subsequent renames by the offending PID at kernel level
+- Ransomware family profiling: LockBit 5.0 (16-char ext, two-pass), Akira (`.akiracrypt`, intermittent), ESXi (`.vmdk`/`.vmx`/`.vmem`)
+- IGNORE_COMMS: 40+ known benign processes suppressed before any scoring (Docker, Redis, git, apt, npm, uvicorn, Celery, Firefox, etc.)
+- Markov repositioning is **disabled** in eBPF mode (proc_profile BPF map tracks directory access patterns directly)
 
 ### Backend (`backend/`)
 FastAPI application that receives events, stores them, manages alerts, and pushes live updates.
