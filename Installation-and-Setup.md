@@ -125,11 +125,22 @@ PYTHONPATH=. celery -A backend.workers.tasks:celery_app worker --loglevel=info
 ```
 
 **Terminal 4 — Agent**
+
+eBPF sensor (default — kernel ≥ 6.19 + BCC required):
 ```bash
 cd ~/hybrid-rsentry
 set -a && source .env && set +a
 sudo -E venv/bin/python -m agent.monitor
 ```
+Wait until: `[ebpf] mode=enforce lsm=True …` then `[ebpf] BPF loaded.`
+
+inotify fallback (any kernel, no BCC needed):
+```bash
+cd ~/hybrid-rsentry
+set -a && source .env && set +a
+SENSOR_BACKEND=inotify sudo -E venv/bin/python -m agent.monitor
+```
+Wait until: `Monitor running. Press Ctrl+C to stop.`
 
 > `sudo -E` is mandatory — it preserves `WATCH_PATH` and the AI keys through the privilege boundary. Without `-E`, sudo strips env vars and the agent watches the wrong path.
 
@@ -137,6 +148,7 @@ sudo -E venv/bin/python -m agent.monitor
 ```bash
 cd ~/hybrid-rsentry/frontend && npm start
 ```
+Wait until: `VITE v5.x.x  ready in … ms` and `Local: http://localhost:3000/`
 
 ---
 
@@ -163,7 +175,7 @@ When `SENSOR_BACKEND=ebpf` (the default), the agent uses the kernel-level sensor
 ### Confirm BCC is loaded
 ```bash
 tail -f /tmp/rsentry-agent.log
-# Should show: [ebpf] backend=eBPF mode=enforce
+# Should show: [ebpf] mode=enforce lsm=True threshold=2 window=3.0s
 # If it shows BCC import error, run: sudo apt install python3-bpfcc bpfcc-tools linux-headers-$(uname -r) -y
 ```
 

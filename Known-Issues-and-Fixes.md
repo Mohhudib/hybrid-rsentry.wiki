@@ -189,6 +189,32 @@ bash start.sh
 
 ---
 
+### Risk Score Stays Elevated After Containment Completes
+**Problem:** `update_host_risk` was called from `events.py` at the same time as `auto_ack_containment`, so the risk recalculation raced against the acknowledgment write — the score often recalculated before the alerts were marked acknowledged and stayed elevated.
+**Fix:** Removed `update_host_risk.delay()` from `events.py`. It is now called at the **end** of `auto_ack_containment` and `auto_ack_by_event`, after the DB commit, so the score always reflects the cleared alert state.
+
+---
+
+### LockBit / Qilin Not Contained — Ultra-Fast Bulk Encryption
+**Problem:** LockBit 5.0 and Qilin encrypt 1 000+ files in under 1 second using a *create-new + delete-original* pattern (not `os.rename()`). The rename velocity tracker never fires. BPF behavioral score reached 60 (above `SCORE_ALERT=50`, below `SCORE_BLOCK=70`). Python `_handle_behavior` required `entropy >= 6.5` to trigger containment, but files were already deleted/restored before the 1 ms poll ran — entropy read as `0.0`.
+**Fix (v2.2.0):**
+1. **Signal 6** added to `__calc_score`: `del_per_sec >= 20 && files_deleted >= 5 → +15`. Pushes score 60 → 75, crossing `SCORE_BLOCK` before the `alerted` flag is set.
+2. **`_block_on_unlink_score`** injected into `__handle_unlink`: when `score >= SCORE_BLOCK`, PID is immediately written to `blocked_pids` BPF map at the kernel level.
+3. **Entropy gate relaxed** in `_handle_behavior`: `if entropy >= 6.5 or ev.score >= 70:` — high-confidence kernel scores now trigger SIGSTOP without a readable sample file.
+
+---
+
+### Docker rsentry_frontend Container Holding Port 3000
+**Problem:** After a `docker compose up` that includes the production frontend container (`rsentry_frontend` mapped to `0.0.0.0:3000→80/tcp`), the Vite dev server cannot bind port 3000.
+**Symptom:** `npm start` exits with `Error: listen EADDRINUSE: address already in use :::3000`
+**Fix:**
+```bash
+docker stop rsentry_frontend
+cd ~/hybrid-rsentry/frontend && npm start
+```
+
+---
+
 ## eBPF Issues
 
 ### eBPF Sensor Fails Silently — python3-bpfcc Not Installed

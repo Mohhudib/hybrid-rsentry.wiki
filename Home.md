@@ -1,6 +1,6 @@
 # Hybrid R-Sentry Wiki
 
-Welcome to the official documentation for **Hybrid R-Sentry v2.1.0** — a real-time ransomware detection and auto-containment system for Linux endpoints.
+Welcome to the official documentation for **Hybrid R-Sentry v2.2.0** — a real-time ransomware detection and auto-containment system for Linux endpoints.
 
 The system combines six detection layers (canary files, Shannon entropy, process lineage scoring, ransomware extension detection, Markov chain repositioning, and a full eBPF kernel sensor), an AI-powered multi-provider threat analyst (Cerebras → NVIDIA → Groq), and a Kibana-style SIEM dashboard with D3 force graph, PDF forensic export, and live WebSocket updates.
 
@@ -29,8 +29,10 @@ The system combines six detection layers (canary files, Shannon entropy, process
 
 | Version | Date | Highlights |
 |---|---|---|
-| **v2.1.0** | 2026-06-07 | eBPF Phase 3 complete, CI/CD, GitHub Projects, docs overhaul |
-| **v2.0.0** | 2026-06-03 | SIEM redesign, React 19/Vite 5, attack simulations, AI multi-provider |
+| **v2.2.0** | 2026-06-09 | LockBit/Qilin speed gap fix (Signal 6 + kernel unlink blocking), UI improvements, Celery race fix, PDF export hardening |
+| v2.1.1 | 2026-06-08 | eBPF IGNORE_COMMS enforcement, Alembic path fix, Docker image fix |
+| v2.1.0 | 2026-06-07 | eBPF Phase 3 complete, CI/CD, GitHub Projects, docs overhaul |
+| v2.0.0 | 2026-06-03 | SIEM redesign, React 19/Vite 5, attack simulations, AI multi-provider |
 | v1.4.0 | 2026-05-29 | Landing page, 71 unit tests (89% coverage), host-aware PDF export |
 | v1.0.0 | 2026-04-27 | Initial release |
 

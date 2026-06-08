@@ -1,25 +1,9 @@
 # Roadmap
 
-## Milestone v2.1.0 — CI, Docs & Security (target: 2026-06-15)
-
-Open issues assigned to this milestone:
-
-### #55 — Dependabot Security Alerts (7 moderate)
-Review and resolve the 7 moderate Dependabot vulnerability alerts. Most are transitive dependencies from the build toolchain. None are in the critical execution path, but should be addressed before v2.2.0.
-
-### #54 — eBPF Full End-to-End Validation on Kali
-`agent/monitor_ebpf.py` is fully implemented and committed. Full end-to-end testing on real Kali hardware with kernel ≥ 6.19 + BCC 0.35 is needed to confirm:
-```bash
-sudo apt install python3-bpfcc bpfcc-tools linux-headers-$(uname -r) -y
-uname -r   # confirm ≥ 6.19
-```
+## Milestone v2.3.0 — Feature Completeness (target: 2026-07-31)
 
 ### #51 — Integration Test Suite
-`tests/integration/` exists but is empty. End-to-end tests that spin up the full stack (agent → backend → Celery → WebSocket → alert) are still needed. Unit suite (71 tests, 89% coverage) is passing.
-
----
-
-## Milestone v2.2.0 — Feature Completeness (target: 2026-07-31)
+`tests/integration/` exists but is empty. End-to-end tests that spin up the full stack (agent → backend → Celery → WebSocket → alert) are still needed. Unit suite (182 tests, 89% coverage) is passing.
 
 ### #52 — Exception Management UI
 A settings page to manage the whitelist without editing code:
@@ -27,8 +11,8 @@ A settings page to manage the whitelist without editing code:
 - Toggle rules on/off
 - Persist changes to backend config API
 
-### #53 — Alembic Database Migrations
-Currently using `create_all` on startup. Proper Alembic migrations for schema versioning, safe production upgrades, and rollback support.
+### #55 — Dependabot Security Alerts
+Review and resolve remaining moderate Dependabot vulnerability alerts (transitive frontend dependencies).
 
 ---
 
@@ -43,7 +27,15 @@ Currently using `create_all` on startup. Proper Alembic migrations for schema ve
 
 ---
 
-## Completed (v2.1.0 and earlier)
+## Completed
+
+### v2.2.0 (2026-06-09)
+- ✅ **LockBit/Qilin speed gap closed** — Signal 6 (hyper-fast unlink burst: ≥20 del/sec + 5+ files → +15 score) pushes LockBit/Qilin from score 60 → 75 (≥ SCORE_BLOCK); `__handle_unlink` now calls `blocked_pids.update()` at kernel level; `_handle_behavior` entropy gate relaxed (`or ev.score >= 70`) to handle families that delete files faster than the 1 ms perf poll
+- ✅ **Celery `update_host_risk` race fixed** — removed duplicate call from `events.py`; `update_host_risk.delay()` now fires at end of `auto_ack_containment` and `auto_ack_by_event` after DB commit
+- ✅ **FacetRail toggle** — sliders button in query bar toggles the filter panel; X button inside the rail also closes it
+- ✅ **DetailFlyout conditional mount** — only renders when an alert is selected; was always mounted showing blank third column
+- ✅ **PDF/JSON export hardened** — `ΔH` header replaced with ASCII `Entr` (WinAnsiEncoding fix); `triggerDownload` keeps object URL alive 5 s (Firefox download race fix)
+- ✅ **Full 6-family simulation suite validated** — WannaCry, LockBit 5.0, Akira, DarkSide, Qilin, DFS Canary all contained; results posted in Discussion #70
 
 ### v2.1.0 (2026-06-07)
 - ✅ **GitHub Projects board** — "R-Sentry Roadmap" with Backlog/In Progress/Review/Done columns; all 5 issues linked

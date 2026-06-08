@@ -30,7 +30,7 @@ Hybrid R-Sentry addresses this by:
 | Process Lineage Scoring | Scores suspicious process ancestry chains + dpkg binary hash verification |
 | Ransomware Extension Detection | Renames to `.enc`, `.locked`, `.wcry` etc. fire CRITICAL or HIGH alerts |
 | Markov Chain Repositioning | Adapts canary placement to predicted attack hotspots |
-| eBPF Kernel Sensor | TRACEPOINT_PROBE rename syscall monitoring; velocity burst detection; ransomware family profiling (LockBit5/Akira/ESXi) — kernel 6.19+, BCC 0.35 |
+| eBPF Kernel Sensor | 5-syscall behavioral scoring (`openat`, `vfs_write`, `unlink`, `rename`, `execve`); Signal 6 hyper-fast unlink burst closes LockBit/Qilin speed gap; kernel-level PID blocking via `blocked_pids` BPF map; BPF LSM canary blocking (`-EPERM` in nanoseconds); family profiling (LockBit5/Akira/ESXi) — kernel 6.19+, BCC 0.35 |
 | Tree-Aware Auto-Containment | Freezes and kills the entire malicious process tree automatically |
 | AI Threat Classification | Multi-provider LLM explains each threat with type, technique, and recommendation |
 | SIEM Dashboard | Kibana-style 3-column layout: FacetRail filter panel, stacked histogram, D3 force graph, alert flyout, PDF forensic export |
