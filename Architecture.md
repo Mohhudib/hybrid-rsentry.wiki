@@ -147,6 +147,7 @@ Attack simulation scripts used to validate detection performance.
 | `sim_lockbit.py` | LockBit 5.0 two-pass simulation with 16-char extension |
 | `sim_akira.py` | Akira intermittent encryption simulation |
 | `sim_qilin.py` | Qilin percent-encryption simulation |
+| `sim_dfs.py` | Generic depth-first traversal simulation — triggers canary detection |
 
 ---
 
