@@ -149,6 +149,7 @@ Attack simulation scripts used to validate detection performance.
 | `sim_qilin.py` | Qilin percent-encryption simulation |
 | `sim_dfs.py` | Generic depth-first traversal simulation — triggers canary detection |
 | `sim_depth.py` | Generic depth-first simulation with configurable traversal depth |
+| `sim_random.py` | Generic random-order encryption simulation — triggers entropy spike |
 
 ---
 
