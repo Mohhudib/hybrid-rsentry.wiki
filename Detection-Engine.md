@@ -182,6 +182,7 @@ Three simulation scripts in `simulations/` are provided to validate detection pe
 | `sim_dfs.py` | Generic DFS | Depth-first traversal with canary hits | Canary touch → CRITICAL |
 | `sim_random.py` | Generic random | Random order encryption | Entropy spike |
 | `sim_depth.py` | Generic depth | Depth-first traversal with configurable depth limit | Canary touch → CRITICAL |
+| `sim_all.py` | All families | Runs all simulations sequentially for full coverage validation | All detection paths |
 
 **How to run (with agent and backend running):**
 ```bash
