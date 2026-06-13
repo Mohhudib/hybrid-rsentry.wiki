@@ -3,7 +3,7 @@
 ## Milestone v2.3.0 — Feature Completeness (target: 2026-07-31)
 
 ### #51 — Integration Test Suite
-`tests/integration/` exists but is empty. End-to-end tests that spin up the full stack (agent → backend → Celery → WebSocket → alert) are still needed. Unit suite (182 tests, 89% coverage) is passing.
+`tests/integration/` has 7 live end-to-end test files (`test_live_canary.py`, `test_live_containment.py`, `test_live_sim_detections.py`, `test_live_akira_pipeline.py`, `test_live_autonomous_agent.py`, `test_live_autonomous_lockbit.py`, `test_live_silent_encryption.py`) that spin up the full stack (agent → backend → Celery → WebSocket → alert). Unit suite (182 tests, 89% coverage) is passing.
 
 ### #52 — Exception Management UI
 A settings page to manage the whitelist without editing code:
