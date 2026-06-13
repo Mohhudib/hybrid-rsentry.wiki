@@ -148,6 +148,7 @@ Attack simulation scripts used to validate detection performance.
 | `sim_akira.py` | Akira intermittent encryption simulation |
 | `sim_qilin.py` | Qilin percent-encryption simulation |
 | `sim_dfs.py` | Generic depth-first traversal simulation — triggers canary detection |
+| `sim_depth.py` | Generic depth-first simulation with configurable traversal depth |
 
 ---
 
