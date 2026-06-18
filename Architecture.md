@@ -193,7 +193,11 @@ Backend creates Event + Alert in PostgreSQL
 ```
 
 ---
+### Demo Tools (root)
 
+| File | Role |
+|---|---|
+| `demo_forensic.py` | Standalone forensic walkthrough — BEFORE/ATTACK/AFTER cycle against a persistent corpus; leaves artifacts on disk for manual inspection (unlike sandboxed simulations which clean up automatically) |
 ## Database Schema
 
 | Table | Description |
