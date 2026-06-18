@@ -151,7 +151,7 @@ Attack simulation scripts used to validate detection performance.
 | `sim_depth.py` | Generic depth-first simulation with configurable traversal depth |
 | `sim_random.py` | Generic random-order encryption simulation — triggers entropy spike |
 | `sim_all.py` | Runs all simulations sequentially — full detection coverage validation |
-
+| `sim_writeoffset_only.py` | Isolates write-offset detection layer — proves layer necessity independent of entropy/canary signals |
 ---
 
 ## Data Flow
