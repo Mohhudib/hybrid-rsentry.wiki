@@ -215,3 +215,20 @@ All simulations create a sandboxed corpus under `/tmp/rsentry_sim_*/`, run the a
 | Detection latency | < 500 ms | ✅ Met |
 | False positive rate | 0% | ✅ Met |
 | Coverage | 100% | ✅ Met |
+---
+
+## Forensic Walkthrough Demo
+
+For a detailed, persistent walkthrough of any single family (rather than the
+automated sandboxed simulations above), `demo_forensic.py` runs a full
+BEFORE → ATTACK → AFTER cycle and leaves the artifacts on disk for inspection:
+
+```bash
+sudo -E ./venv/bin/python demo_forensic.py <family>
+```
+
+Families: `akira`, `qilin`, `lockbit`, `entropy_only`, `canary_touch`, `writeoffset_only`
+
+This is useful for screenshots, manual inspection of file content/entropy/SHA-256
+before and after the attack, and verifying the detection + containment timeline
+step by step. Cleanup: `sudo rm -rf /tmp/rsentry_demo`
