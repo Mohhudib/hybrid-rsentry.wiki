@@ -33,7 +33,9 @@ cp .env.example .env
 | `SENSOR_BACKEND` | `ebpf` | Sensor backend: `ebpf` (5-syscall + BPF LSM, requires BCC + kernel ≥ 6.19) or `inotify` (userspace watchdog). Use `inotify` if kernel is too old or BCC is not installed. |
 | `DRY_RUN` | `false` | Set to `true` to disable actual containment actions (SIGSTOP, iptables, SIGKILL). Evidence is still captured and all alerts/events are created normally. Safe for testing. |
 | `AI_API_KEY_CEREBRAS` | _(unset)_ | Cerebras API key — if set, Cerebras becomes the **primary** AI provider (fastest, ~200ms); NVIDIA/Groq keys are used as fallback |
-
+| `GROQ_API_KEY` | _(unset)_ | Groq API key — alternative to passing Groq keys through `NVIDIA_API_KEY` slots |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | Groq API base URL |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model name used for AI analysis |
 ---
 
 ## AI Provider Notes
