@@ -1,9 +1,9 @@
 # Roadmap
 
-## Milestone v2.3.0 — Feature Completeness (target: 2026-07-31)
+## Open — v2.3.0 and beyond
 
 ### #51 — Integration Test Suite
-`tests/integration/` has 7 live end-to-end test files (`test_live_canary.py`, `test_live_containment.py`, `test_live_sim_detections.py`, `test_live_akira_pipeline.py`, `test_live_autonomous_agent.py`, `test_live_autonomous_lockbit.py`, `test_live_silent_encryption.py`) that spin up the full stack (agent → backend → Celery → WebSocket → alert). Unit suite (182 tests, 89% coverage) is passing.
+`tests/integration/` has 7 live end-to-end test files (`test_live_canary.py`, `test_live_containment.py`, `test_live_sim_detections.py`, `test_live_akira_pipeline.py`, `test_live_autonomous_agent.py`, `test_live_autonomous_lockbit.py`, `test_live_silent_encryption.py`) that spin up the full stack (agent → backend → Celery → WebSocket → alert). Unit suite (234 tests, 89% coverage) is passing.
 
 ### #52 — Exception Management UI
 A settings page to manage the whitelist without editing code:
@@ -13,6 +13,12 @@ A settings page to manage the whitelist without editing code:
 
 ### #55 — Dependabot Security Alerts
 Review and resolve remaining moderate Dependabot vulnerability alerts (transitive frontend dependencies).
+
+### Alert Correlation Engine
+Group related events across time windows — connect entropy spikes, canary touches, and extension renames into a single correlated incident rather than separate alerts.
+
+### Multi-Host Event Aggregation
+Aggregate events from multiple endpoints into a single SIEM view.
 
 ---
 
@@ -36,6 +42,15 @@ Review and resolve remaining moderate Dependabot vulnerability alerts (transitiv
 - ✅ **DetailFlyout conditional mount** — only renders when an alert is selected; was always mounted showing blank third column
 - ✅ **PDF/JSON export hardened** — `ΔH` header replaced with ASCII `Entr` (WinAnsiEncoding fix); `triggerDownload` keeps object URL alive 5 s (Firefox download race fix)
 - ✅ **Full 6-family simulation suite validated** — WannaCry, LockBit 5.0, Akira, DarkSide, Qilin, DFS Canary all contained; results posted in Discussion #70
+- ✅ **Apache 2.0 license added** — dual MIT / Apache-2.0 licensing documented
+- ✅ **Three-axis evaluation complete** — Efficacy (Recall 1.000, FPR 0.000, N=30), Efficiency (MTTD ~150ms, overhead 1.70µs/op, N=30), Robustness (all 4 layers necessary, Holm p=0.001, N=15); archived under `docs/evaluation/`
+
+### v2.1.1 (2026-06-08)
+- ✅ **eBPF IGNORE_COMMS enforcement** — `_handle_write` and `_handle_exec` now check `comm in IGNORE_COMMS` before any flagging or containment; fixes Docker stack being SIGKILLed during live testing
+- ✅ **Docker image — alembic.ini not found** — `Dockerfile.backend` now copies `alembic.ini` into the image; backend no longer crash-loops on startup
+- ✅ **Alembic migration path resolution** — migration config resolved to absolute paths; startup reliable regardless of launch directory
+- ✅ **Simulation import safety guard** — tightened to negative-lookahead regex so `agent.monitor_ebpf` import is no longer incorrectly blocked
+- ✅ **cgroup v2 network isolation** — Stage 3 containment now scopes iptables DROP to a dedicated cgroup v2 node (not UID-wide), preventing over-isolation of other processes
 
 ### v2.1.0 (2026-06-07)
 - ✅ **GitHub Projects board** — "R-Sentry Roadmap" with Backlog/In Progress/Review/Done columns; all 5 issues linked
@@ -48,6 +63,9 @@ Review and resolve remaining moderate Dependabot vulnerability alerts (transitiv
 - ✅ **Ruff linting** — 25 F401/F841 violations fixed; ruff config in `pyproject.toml`
 - ✅ **Coverage gate** — 75% minimum enforced in CI for entropy/lineage/adaptive
 - ✅ **Pinned action versions** — all GitHub Actions use exact commit SHA pins (supply chain security)
+- ✅ **Alembic database migrations** — versioned schema with `backend/migrations/versions/0001_initial_schema.py`; replaces `create_all` on startup
+- ✅ **Ransomware detection benchmark** — `scripts/benchmark_ransomware.py` for Akira/Qilin/LockBit 5.0 latency and accuracy
+- ✅ **Test suite expanded to 234 passing tests** — 89% coverage; backend routers, AI analyst, Celery tasks, containment pipeline all covered
 - ✅ **Documentation overhaul** — README badges, CODE_WALKTHROUGH simulations/tests sections, all 11 wiki pages refreshed
 
 ### v2.0.0 (2026-06-03)
@@ -76,7 +94,6 @@ Review and resolve remaining moderate Dependabot vulnerability alerts (transitiv
 - ✅ Markov chain adaptive canary repositioning with `_is_safe_target()` guard
 - ✅ Canary git corruption prevention (`.gitignore`, `_validate_watch_path()`, `_is_safe_target()`)
 - ✅ Exception/whitelist system with smart /tmp filter
-- ✅ Unit test suite (71 tests, 89% coverage — entropy, lineage, adaptive, severity)
 - ✅ `start.sh` one-command startup + `test_event.sh` pipeline test
 - ✅ Full documentation (README, Wiki, CHANGELOG, CONTRIBUTING, CLAUDE.md)
 - ✅ Security audit completed (removed `python-jose`, parameterised DB credentials, hardened all entry points)

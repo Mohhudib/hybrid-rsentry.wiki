@@ -27,10 +27,10 @@ Stage 2: Evidence Capture
   └── Up to 48 files collected per process tree
          │
          ▼
-Stage 3: iptables DROP
-  └── Block all outbound traffic from the process owner UID
-  └── Prevents data exfiltration or C2 communication
-  └── Rule: -m owner --uid-owner {uid} -j DROP
+Stage 3: cgroup-scoped network isolation
+  └── Move malicious PID tree into a dedicated cgroup v2 node
+  └── Apply iptables DROP scoped to that cgroup (-m cgroup --path)
+  └── Prevents data exfiltration or C2 communication without over-isolating other processes owned by the same UID
          │
          ▼
 Stage 4: SIGKILL (entire tree)

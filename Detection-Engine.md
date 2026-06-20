@@ -59,7 +59,7 @@ Hybrid R-Sentry uses **six detection layers** that work together to produce a hi
 | Unreadable executable | +10 | Cannot read the process binary |
 | No controlling TTY | +5 | Background/hidden process |
 | Rapid spawn | +5 | Process age < 2 seconds |
-| Process exited rapidly | +40 | Process exits before scoring completes (baseline score) |
+| Process exited rapidly | +25 | Process exits before scoring completes (baseline score) |
 | Benign parent | -15 | Parent is `systemd`, `bash`, `python3`, etc. |
 
 **dpkg hash verification:** The process binary SHA-256 is verified against a database of 416 K dpkg hashes. Verdict is one of:
